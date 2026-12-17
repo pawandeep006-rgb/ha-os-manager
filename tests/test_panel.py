@@ -24,7 +24,7 @@ class PanelTest(unittest.TestCase):
         manifest = json.loads((COMPONENT / "manifest.json").read_text())
         for dep in ("http", "frontend", "panel_custom", "websocket_api"):
             self.assertIn(dep, manifest["dependencies"])
-        self.assertEqual(manifest["version"], "0.2.0")
+        self.assertEqual(manifest["version"], "0.3.0")
 
     def test_panel_assets_exist_and_define_webcomponent(self) -> None:
         panel_py = (COMPONENT / "panel.py").read_text()
@@ -37,6 +37,11 @@ class PanelTest(unittest.TestCase):
         self.assertIn('customElements.define("os-manager-panel"', js)
         self.assertIn('type: `${DOMAIN}/panel_data`', js)
         self.assertIn("os-manager", panel_py)
+        self.assertIn("_renderPowerCard(entry)", js)
+        self.assertIn("_renderNetworkCard(entry)", js)
+        self.assertIn('data-act="power-shutdown"', js)
+        self.assertIn('data-act="wifi-connect"', js)
+        self.assertIn('data-act="bt-connect"', js)
 
     def test_panel_js_syntax(self) -> None:
         node = shutil.which("node")

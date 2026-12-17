@@ -28,6 +28,7 @@ from .const import (
     CONF_HOST,
     CONF_KEY_PASSPHRASE,
     CONF_KEY_PATH,
+    CONF_LAN_INTERFACE,
     CONF_MOUNTS,
     CONF_PASSWORD,
     CONF_PORT,
@@ -35,15 +36,18 @@ from .const import (
     CONF_SERVICES,
     CONF_USE_SUDO,
     CONF_USERNAME,
+    CONF_WIFI_INTERFACE,
     DEFAULT_FAN_ENABLED,
     DEFAULT_FAN_HWMON,
     DEFAULT_KEY_PATH,
+    DEFAULT_LAN_INTERFACE,
     DEFAULT_MOUNTS,
     DEFAULT_PORT,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_SERVICES,
     DEFAULT_USE_SUDO,
     DEFAULT_USERNAME,
+    DEFAULT_WIFI_INTERFACE,
     DOMAIN,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
@@ -108,6 +112,8 @@ def _user_schema() -> Any:
                 CONF_FAN_ENABLED, default=DEFAULT_FAN_ENABLED
             ): selector.BooleanSelector(),
             vol.Optional(CONF_FAN_HWMON, default=DEFAULT_FAN_HWMON): str,
+            vol.Optional(CONF_LAN_INTERFACE, default=DEFAULT_LAN_INTERFACE): str,
+            vol.Optional(CONF_WIFI_INTERFACE, default=DEFAULT_WIFI_INTERFACE): str,
         }
     )
 
@@ -142,6 +148,20 @@ def _options_schema(config: Mapping[str, Any]) -> Any:
             vol.Optional(
                 CONF_FAN_HWMON,
                 default=str(config.get(CONF_FAN_HWMON, DEFAULT_FAN_HWMON) or DEFAULT_FAN_HWMON),
+            ): str,
+            vol.Optional(
+                CONF_LAN_INTERFACE,
+                default=str(
+                    config.get(CONF_LAN_INTERFACE, DEFAULT_LAN_INTERFACE)
+                    or DEFAULT_LAN_INTERFACE
+                ),
+            ): str,
+            vol.Optional(
+                CONF_WIFI_INTERFACE,
+                default=str(
+                    config.get(CONF_WIFI_INTERFACE, DEFAULT_WIFI_INTERFACE)
+                    or DEFAULT_WIFI_INTERFACE
+                ),
             ): str,
         }
     )
@@ -187,6 +207,14 @@ def _build_options(user_input: Mapping[str, Any]) -> dict[str, Any]:
             user_input.get(CONF_FAN_HWMON) or DEFAULT_FAN_HWMON
         ).strip()
         or DEFAULT_FAN_HWMON,
+        CONF_LAN_INTERFACE: str(
+            user_input.get(CONF_LAN_INTERFACE) or DEFAULT_LAN_INTERFACE
+        ).strip()
+        or DEFAULT_LAN_INTERFACE,
+        CONF_WIFI_INTERFACE: str(
+            user_input.get(CONF_WIFI_INTERFACE) or DEFAULT_WIFI_INTERFACE
+        ).strip()
+        or DEFAULT_WIFI_INTERFACE,
     }
 
 
@@ -195,7 +223,11 @@ async def _async_probe(config: Mapping[str, Any]) -> ParsedStatus:
     try:
         output = await client.async_run(
             build_status_command(
-                [], [], str(config.get(CONF_FAN_HWMON) or DEFAULT_FAN_HWMON)
+                [],
+                [],
+                str(config.get(CONF_FAN_HWMON) or DEFAULT_FAN_HWMON),
+                str(config.get(CONF_LAN_INTERFACE) or DEFAULT_LAN_INTERFACE),
+                str(config.get(CONF_WIFI_INTERFACE) or DEFAULT_WIFI_INTERFACE),
             )
         )
     finally:

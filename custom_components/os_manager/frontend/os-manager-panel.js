@@ -171,6 +171,11 @@ const STYLES = `
   .empty { text-align: center; padding: 48px 20px; }
   .empty ha-icon { --mdc-icon-size: 48px; color: var(--secondary-text-color, #727272); }
   .empty h2 { margin: 12px 0 6px; font-weight: 500; }
+  .inline-form { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .inline-form .field { flex: 1 1 140px; }
+  .inline-form .field input { width: 100%; }
+  .inline-form button { flex: none; }
+  .divider { border-top: 1px solid var(--divider-color, #eee); margin: 14px 0 4px; }
   @media (max-width: 640px) {
     .page { padding: 10px; }
     .brand h1 { font-size: 20px; }
@@ -281,7 +286,14 @@ class OSManagerPanel extends HTMLElement {
         const state = this._hass?.states?.[entityId];
         if (!state) return `${entityId}:-`;
         const attrs = state.attributes || {};
-        return `${entityId}:${state.state}:${attrs.conflict ?? ""}:${attrs.preset_mode ?? ""}:${attrs.percentage ?? ""}:${attrs.raw_state ?? ""}`;
+        const extra = [
+          attrs.ssid ?? "",
+          Array.isArray(attrs.addresses) ? attrs.addresses.join(",") : "",
+          attrs.admin_up ?? "",
+          attrs.powered ?? "",
+          attrs.available ?? "",
+        ].join(":");
+        return `${entityId}:${state.state}:${attrs.conflict ?? ""}:${attrs.preset_mode ?? ""}:${attrs.percentage ?? ""}:${attrs.raw_state ?? ""}:${extra}`;
       })
       .join("|");
   }
@@ -612,6 +624,133 @@ class OSManagerPanel extends HTMLElement {
     </section>`;
   }
 
+  _ifaceInfo(entry, key) {
+    const state = this._state(entry, "sensor", key);
+    const attrs = state?.attributes || {};
+    return {
+      state,
+      attrs,
+      exists: attrs.exists !== false,
+      adminUp: attrs.admin_up,
+      addresses: Array.isArray(attrs.addresses) ? attrs.addresses : [],
+      ssid: attrs.ssid || "",
+      operstate: attrs.operstate || "",
+      entityId: this._entityId(entry, "switch", key),
+    };
+  }
+
+  _inputValue(id) {
+    const input = this.shadowRoot?.getElementById(id);
+    return input ? String(input.value ?? "") : "";
+  }
+
+  _renderPowerCard(entry) {
+    const schedState = this._state(entry, "sensor", "scheduled_shutdown");
+    const schedActive = Boolean(schedState) && !["none", "unknown", "unavailable"].includes(schedState.state);
+    let schedText = "No shutdown is scheduled.";
+    if (schedActive) {
+      const epoch = Number(schedState.attributes?.epoch);
+      const when = Number.isFinite(epoch) ? new Date(epoch * 1000).toLocaleString() : schedState.state;
+      schedText = `Shutdown scheduled for ${when}`;
+    }
+    return `<section class="card">
+      <div class="card-head">
+        <ha-icon icon="mdi:power"></ha-icon>
+        <h2>Power</h2>
+        <span class="badge ${schedActive ? "warn" : "ok"}">${schedActive ? "scheduled" : "idle"}</span>
+      </div>
+      <div class="actions">
+        <button class="danger" data-act="power-shutdown" ${this._busy ? "disabled" : ""}><ha-icon icon="mdi:power"></ha-icon>Shutdown</button>
+        <button data-act="power-restart" ${this._busy ? "disabled" : ""}><ha-icon icon="mdi:restart"></ha-icon>Restart</button>
+      </div>
+      <div class="hint">${esc(schedText)}</div>
+      <div class="inline-form">
+        <div class="field">
+          <label for="shutdown-minutes"><ha-icon icon="mdi:timer-outline"></ha-icon>Delay <span class="unit">(minutes)</span></label>
+          <input id="shutdown-minutes" type="number" min="1" max="10080" step="1" value="30" ${this._busy ? "disabled" : ""}>
+        </div>
+        <button data-act="schedule-shutdown" ${this._busy ? "disabled" : ""}>Schedule shutdown</button>
+        ${schedActive ? `<button class="danger" data-act="cancel-shutdown" ${this._busy ? "disabled" : ""}>Cancel</button>` : ""}
+      </div>
+      <div class="hint">Shutdown and restart act immediately. Scheduled shutdown uses a transient systemd timer and can be cancelled before it fires.</div>
+    </section>`;
+  }
+
+  _renderNetworkCard(entry) {
+    const lan = this._ifaceInfo(entry, "network_lan");
+    const wifi = this._ifaceInfo(entry, "network_wifi");
+    const btState = this._state(entry, "sensor", "bluetooth");
+    const btAttrs = btState?.attributes || {};
+    const btAvailable = Boolean(btAttrs.available);
+    const btPowered = btAttrs.powered === true;
+    const btSwitch = this._entityId(entry, "switch", "bluetooth");
+    const lanLabel = entry.lan_interface || "eth0";
+    const wifiLabel = entry.wifi_interface || "wlan0";
+
+    const ifaceRow = (title, icon, iface, info, kind) => {
+      const details = [];
+      if (kind === "wifi" && info.ssid) details.push(`SSID: ${info.ssid}`);
+      if (info.addresses.length) details.push(info.addresses.join(", "));
+      if (!info.exists) details.push("interface not found");
+      else if (info.adminUp === false) details.push("administratively disabled");
+      else details.push(info.operstate || "unknown");
+      if (info.attrs.carrier === false) details.push("no carrier");
+      const disableToggle = !info.exists || !info.entityId || this._busy;
+      const toggleLabel = info.adminUp === false ? "Enable" : "Disable";
+      const enableValue = info.adminUp === false ? "1" : "0";
+      return `<div class="row">
+        <div class="main">
+          <div class="name"><ha-icon icon="${icon}" style="--mdc-icon-size:16px"></ha-icon> ${esc(title)} <span class="muted">(${esc(iface)})</span></div>
+          <div class="sub">${esc(details.join(" · "))}</div>
+        </div>
+        <div class="actions">
+          <button class="small" data-act="net-toggle" data-entity="${esc(info.entityId || "")}" data-enable="${enableValue}" data-kind="${esc(kind)}" data-iface="${esc(iface)}" ${disableToggle ? "disabled" : ""}>${toggleLabel}</button>
+        </div>
+      </div>`;
+    };
+
+    const btDetails = !btAvailable
+      ? "Unavailable: BlueZ bluetoothctl and a Bluetooth adapter are required"
+      : `Adapter ${btAttrs.adapter || "unknown"} · ${btPowered ? "powered on" : "powered off"}`;
+
+    return `<section class="card">
+      <div class="card-head"><ha-icon icon="mdi:lan-connect"></ha-icon><h2>Network &amp; Bluetooth</h2></div>
+      ${ifaceRow("LAN", "mdi:ethernet", lanLabel, lan, "lan")}
+      ${ifaceRow("WiFi", "mdi:wifi", wifiLabel, wifi, "wifi")}
+      <div class="inline-form">
+        <div class="field">
+          <label for="wifi-ssid"><ha-icon icon="mdi:wifi-plus"></ha-icon>New WiFi SSID</label>
+          <input id="wifi-ssid" type="text" maxlength="32" autocomplete="off" ${this._busy ? "disabled" : ""}>
+        </div>
+        <div class="field">
+          <label for="wifi-password"><ha-icon icon="mdi:lock-outline"></ha-icon>Password <span class="unit">(empty for open)</span></label>
+          <input id="wifi-password" type="password" maxlength="63" autocomplete="new-password" ${this._busy ? "disabled" : ""}>
+        </div>
+        <button data-act="wifi-connect" ${this._busy ? "disabled" : ""}>Connect WiFi</button>
+      </div>
+      <div class="hint">Connecting WiFi adds an OS Manager configuration file on the host (NetworkManager keyfile or netplan drop-in) and activates it on ${esc(wifiLabel)}. Existing host network files are preserved; the interface's current IP settings are retained.</div>
+      <div class="divider"></div>
+      <div class="row">
+        <div class="main">
+          <div class="name"><ha-icon icon="mdi:bluetooth" style="--mdc-icon-size:16px"></ha-icon> Bluetooth</div>
+          <div class="sub">${esc(btDetails)}</div>
+        </div>
+        <div class="actions">
+          <button class="small" data-act="bt-toggle" data-entity="${esc(btSwitch || "")}" data-enable="${btPowered ? "0" : "1"}" ${!btAvailable || this._busy || !btSwitch ? "disabled" : ""}>${btPowered ? "Disable" : "Enable"}</button>
+        </div>
+      </div>
+      <div class="inline-form">
+        <div class="field">
+          <label for="bt-address"><ha-icon icon="mdi:bluetooth-connect"></ha-icon>New Bluetooth device <span class="unit">(MAC)</span></label>
+          <input id="bt-address" type="text" placeholder="AA:BB:CC:DD:EE:FF" autocomplete="off" ${this._busy || !btAvailable ? "disabled" : ""}>
+        </div>
+        <button data-act="bt-connect" ${this._busy || !btAvailable ? "disabled" : ""}>Connect</button>
+        <button data-act="bt-disconnect" ${this._busy || !btAvailable ? "disabled" : ""}>Disconnect</button>
+      </div>
+      <div class="hint">Bluetooth connect scans for the device, pairs it if needed, marks it trusted and connects it (just-works pairing; PIN-entry devices may need manual pairing). Disabling LAN or WiFi can disconnect the host from Home Assistant and SSH, so those actions ask for confirmation.</div>
+    </section>`;
+  }
+
   _renderSystemCard(entry) {
     const hostname = this._value(entry, "sensor", "hostname", "—");
     const osName = this._value(entry, "sensor", "os_name", "—");
@@ -680,6 +819,8 @@ class OSManagerPanel extends HTMLElement {
             ${this._renderServicesCard(entry)}
           </div>
           <div class="stack">
+            ${this._renderPowerCard(entry)}
+            ${this._renderNetworkCard(entry)}
             ${this._renderSystemCard(entry)}
           </div>
         </div>
@@ -802,6 +943,68 @@ class OSManagerPanel extends HTMLElement {
       const service = act === "curve-auto" ? "set_fan_auto" : "set_fan_curve";
       const data = { entry_id: entryId, ...parsed.values };
       await this._callService(DOMAIN, service, data, act === "curve-auto" ? "Fan curve saved and automatic mode enabled." : "Fan curve saved.");
+      return;
+    }
+    if (act === "power-shutdown") {
+      if (!window.confirm(`Shut down ${entry.title || "the host"} now?\n\nThis will stop all services on the host, including Home Assistant if it runs there.`)) return;
+      await this._callService(DOMAIN, "shutdown", { entry_id: entryId }, "Shutdown requested.");
+      return;
+    }
+    if (act === "power-restart") {
+      if (!window.confirm(`Restart ${entry.title || "the host"} now?\n\nThis will interrupt all services on the host, including Home Assistant if it runs there.`)) return;
+      await this._callService(DOMAIN, "restart", { entry_id: entryId }, "Restart requested.");
+      return;
+    }
+    if (act === "schedule-shutdown") {
+      const minutes = Number.parseInt(this._inputValue("shutdown-minutes"), 10);
+      if (!Number.isFinite(minutes) || minutes < 1 || minutes > 10080) {
+        this._setMessage("Enter a shutdown delay between 1 and 10080 minutes.", true);
+        return;
+      }
+      if (!window.confirm(`Schedule shutdown of ${entry.title || "the host"} in ${minutes} minute${minutes === 1 ? "" : "s"}?`)) return;
+      await this._callService(DOMAIN, "schedule_shutdown", { entry_id: entryId, minutes }, `Shutdown scheduled in ${minutes} minute${minutes === 1 ? "" : "s"}.`);
+      return;
+    }
+    if (act === "cancel-shutdown") {
+      await this._callService(DOMAIN, "cancel_shutdown", { entry_id: entryId }, "Scheduled shutdown cancelled.");
+      return;
+    }
+    if (act === "net-toggle") {
+      const entityId = dataset.entity;
+      const kind = (dataset.kind || "interface").toUpperCase();
+      const iface = dataset.iface || "";
+      const enable = dataset.enable === "1";
+      if (!entityId) return;
+      if (!enable && !window.confirm(`Disable ${kind} interface ${iface} on ${entry.title || "the host"}?\n\nThis can disconnect the host from Home Assistant, SSH and network services.`)) return;
+      await this._callService("switch", enable ? "turn_on" : "turn_off", { entity_id: entityId }, `${kind} interface ${iface} ${enable ? "enabled" : "disabled"}.`);
+      return;
+    }
+    if (act === "wifi-connect") {
+      const ssid = this._inputValue("wifi-ssid").trim();
+      const password = this._inputValue("wifi-password");
+      if (!ssid) {
+        this._setMessage("Enter a WiFi SSID.", true);
+        return;
+      }
+      await this._callService(DOMAIN, "connect_wifi", { entry_id: entryId, ssid, password }, `WiFi connection requested for ${ssid}.`);
+      return;
+    }
+    if (act === "bt-toggle") {
+      const entityId = dataset.entity;
+      const enable = dataset.enable === "1";
+      if (!entityId) return;
+      await this._callService("switch", enable ? "turn_on" : "turn_off", { entity_id: entityId }, `Bluetooth ${enable ? "enabled" : "disabled"}.`);
+      return;
+    }
+    if (act === "bt-connect" || act === "bt-disconnect") {
+      const address = this._inputValue("bt-address").trim();
+      if (!/^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/.test(address)) {
+        this._setMessage("Enter a Bluetooth MAC address like AA:BB:CC:DD:EE:FF.", true);
+        return;
+      }
+      const service = act === "bt-connect" ? "connect_bluetooth" : "disconnect_bluetooth";
+      const message = act === "bt-connect" ? `Bluetooth connection requested for ${address}.` : `Bluetooth disconnect requested for ${address}.`;
+      await this._callService(DOMAIN, service, { entry_id: entryId, address }, message);
       return;
     }
     if (act === "service-start") {

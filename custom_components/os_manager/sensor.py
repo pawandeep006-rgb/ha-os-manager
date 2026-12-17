@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime, timezone
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -25,6 +26,7 @@ from .const import CONF_HOST, DOMAIN, FAN_MODE_MANUAL, FAN_MODES
 from .coordinator import OSManagerCoordinator, OSManagerData
 from .entity import OSManagerEntity
 from .fan_controller import FanController
+from .parsers import InterfaceInfo
 from .util import fan_signal
 
 ValueFn = Callable[[OSManagerData], Any]
@@ -82,6 +84,60 @@ class OSManagerSensor(OSManagerEntity, SensorEntity):
         if data is None:
             return {}
         return self._attributes_fn(data)
+
+
+def _interface_state(info: InterfaceInfo | None) -> str:
+    if info is None or not info.exists:
+        return "missing"
+    if info.admin_up is False:
+        return "disabled"
+    if info.addresses:
+        return info.addresses[0]
+    if info.operstate and info.operstate != "unknown":
+        return info.operstate
+    return "down"
+
+
+def _interface_attributes(
+    interfaces: dict[str, InterfaceInfo], interface: str
+) -> dict[str, Any]:
+    info = interfaces.get(interface)
+    if info is None:
+        return {
+            "interface": interface,
+            "exists": False,
+            "admin_up": None,
+            "operstate": None,
+            "carrier": None,
+            "addresses": [],
+            "ssid": None,
+        }
+    return {
+        "interface": interface,
+        "exists": info.exists,
+        "admin_up": info.admin_up,
+        "operstate": info.operstate,
+        "carrier": info.carrier,
+        "addresses": list(info.addresses),
+        "ssid": info.ssid,
+    }
+
+
+def _scheduled_shutdown_state(data: OSManagerData) -> str:
+    epoch = data.status.scheduled_shutdown_epoch
+    if epoch is None:
+        return "none"
+    try:
+        return datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat()
+    except (OverflowError, OSError, ValueError):
+        return "none"
+
+
+def _scheduled_shutdown_attributes(data: OSManagerData) -> dict[str, Any]:
+    epoch = data.status.scheduled_shutdown_epoch
+    if epoch is None:
+        return {"active": False}
+    return {"active": True, "epoch": epoch}
 
 
 class OSManagerFanModeSensor(OSManagerEntity, SensorEntity):
@@ -265,6 +321,58 @@ async def async_setup_entry(
             lambda d: d.status.fanctl_state,
             icon="mdi:cog",
             entity_category=EntityCategory.DIAGNOSTIC,
+        ),
+        OSManagerSensor(
+            coordinator,
+            entry,
+            "network_lan",
+            "LAN interface",
+            lambda d: _interface_state(d.status.interfaces.get(coordinator.lan_interface)),
+            icon="mdi:lan",
+            attributes_fn=lambda d: _interface_attributes(
+                d.status.interfaces, coordinator.lan_interface
+            ),
+        ),
+        OSManagerSensor(
+            coordinator,
+            entry,
+            "network_wifi",
+            "WiFi interface",
+            lambda d: _interface_state(d.status.interfaces.get(coordinator.wifi_interface)),
+            icon="mdi:wifi",
+            attributes_fn=lambda d: _interface_attributes(
+                d.status.interfaces, coordinator.wifi_interface
+            ),
+        ),
+        OSManagerSensor(
+            coordinator,
+            entry,
+            "bluetooth",
+            "Bluetooth",
+            lambda d: (
+                "unavailable"
+                if not d.status.bluetooth.available
+                else "on"
+                if d.status.bluetooth.powered
+                else "off"
+                if d.status.bluetooth.powered is False
+                else "unknown"
+            ),
+            icon="mdi:bluetooth",
+            attributes_fn=lambda d: {
+                "available": d.status.bluetooth.available,
+                "powered": d.status.bluetooth.powered,
+                "adapter": d.status.bluetooth.adapter,
+            },
+        ),
+        OSManagerSensor(
+            coordinator,
+            entry,
+            "scheduled_shutdown",
+            "Scheduled shutdown",
+            _scheduled_shutdown_state,
+            icon="mdi:timer-sand",
+            attributes_fn=_scheduled_shutdown_attributes,
         ),
     ]
 

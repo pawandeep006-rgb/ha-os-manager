@@ -103,6 +103,7 @@ def ws_panel_data(
             continue
         config = merged_config(entry)
         fan = getattr(runtime, "fan", None)
+        coordinator = getattr(runtime, "coordinator", None)
         entries.append(
             {
                 "entry_id": entry.entry_id,
@@ -111,6 +112,12 @@ def ws_panel_data(
                 "use_sudo": bool(config.get(CONF_USE_SUDO, DEFAULT_USE_SUDO)),
                 "fan_enabled": bool(
                     config.get(CONF_FAN_ENABLED, DEFAULT_FAN_ENABLED)
+                ),
+                "lan_interface": getattr(
+                    coordinator, "lan_interface", config.get("lan_interface", "eth0")
+                ),
+                "wifi_interface": getattr(
+                    coordinator, "wifi_interface", config.get("wifi_interface", "wlan0")
                 ),
                 "fan": fan.diagnostics() if fan is not None else None,
                 "entities": _entity_map(registry, entry.entry_id),

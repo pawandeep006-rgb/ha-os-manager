@@ -18,13 +18,18 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from .const import (
     ATTR_ACTION,
+    ATTR_ADDRESS,
     ATTR_ENTRY_ID,
+    ATTR_INTERFACE,
     ATTR_INTERVAL,
+    ATTR_MINUTES,
     ATTR_MODE,
+    ATTR_PASSWORD,
     ATTR_PERCENTAGE,
     ATTR_SERVICE,
     ATTR_SPEED_HIGH,
     ATTR_SPEED_LOW,
+    ATTR_SSID,
     ATTR_TEMP_HIGH,
     ATTR_TEMP_LOW,
     CONF_FAN_ENABLED,
@@ -43,12 +48,21 @@ from .const import (
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
     SERVICE_ACTIONS,
+    SERVICE_CANCEL_SHUTDOWN,
+    SERVICE_CONNECT_BLUETOOTH,
+    SERVICE_CONNECT_WIFI,
+    SERVICE_DISCONNECT_BLUETOOTH,
     SERVICE_RESET_FAN,
+    SERVICE_RESTART,
+    SERVICE_SCHEDULE_SHUTDOWN,
     SERVICE_SERVICE_ACTION,
     SERVICE_SET_FAN_AUTO,
     SERVICE_SET_FAN_CURVE,
     SERVICE_SET_FAN_MODE,
     SERVICE_SET_FAN_SPEED,
+    SERVICE_SHUTDOWN,
+    SHUTDOWN_DELAY_MAX,
+    SHUTDOWN_DELAY_MIN,
     SPEED_MAX,
     SPEED_MIN,
     TEMP_MAX,
@@ -57,7 +71,15 @@ from .const import (
 from .coordinator import OSManagerCoordinator
 from .fan_controller import CONFLICT_MESSAGE, FanController
 from .panel import async_register_frontend_panel, async_unregister_frontend_panel
-from .scripts import build_service_command
+from .scripts import (
+    build_bluetooth_connect_command,
+    build_bluetooth_disconnect_command,
+    build_cancel_shutdown_command,
+    build_connect_wifi_command,
+    build_power_command,
+    build_schedule_shutdown_command,
+    build_service_command,
+)
 from .ssh_client import OSManagerError, SSHClient, create_ssh_client
 from .util import merged_config, parse_csv_items
 
@@ -195,6 +217,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
     int_interval = vol.All(
         vol.Coerce(int), vol.Range(min=FAN_INTERVAL_MIN, max=FAN_INTERVAL_MAX)
     )
+    int_minutes = vol.All(
+        vol.Coerce(int), vol.Range(min=SHUTDOWN_DELAY_MIN, max=SHUTDOWN_DELAY_MAX)
+    )
 
     async def _handle_set_fan_speed(call: ServiceCall) -> None:
         controller = _resolve_fan(hass, call.data)
@@ -280,6 +305,113 @@ def _async_register_services(hass: HomeAssistant) -> None:
             raise HomeAssistantError(str(err)) from err
         await runtime.coordinator.async_request_refresh()
 
+    async def _async_power_action(call: ServiceCall, action: str) -> None:
+        entry = _resolve_entry(hass, call.data)
+        runtime: OSManagerRuntime = entry.runtime_data
+        config = merged_config(entry)
+        use_sudo = bool(config.get(CONF_USE_SUDO, DEFAULT_USE_SUDO))
+        try:
+            command = build_power_command(action, use_sudo)
+            await runtime.client.async_run(command, timeout=10)
+        except ValueError as err:
+            raise ServiceValidationError(str(err)) from err
+        except OSManagerError as err:
+            raise HomeAssistantError(str(err)) from err
+
+    async def _handle_shutdown(call: ServiceCall) -> None:
+        await _async_power_action(call, "poweroff")
+        LOGGER.info("OS Manager requested host shutdown")
+
+    async def _handle_restart(call: ServiceCall) -> None:
+        await _async_power_action(call, "reboot")
+        LOGGER.info("OS Manager requested host restart")
+
+    async def _handle_schedule_shutdown(call: ServiceCall) -> None:
+        entry = _resolve_entry(hass, call.data)
+        runtime: OSManagerRuntime = entry.runtime_data
+        config = merged_config(entry)
+        use_sudo = bool(config.get(CONF_USE_SUDO, DEFAULT_USE_SUDO))
+        try:
+            command = build_schedule_shutdown_command(
+                int(call.data[ATTR_MINUTES]), use_sudo
+            )
+            await runtime.client.async_run(command, timeout=20)
+        except ValueError as err:
+            raise ServiceValidationError(str(err)) from err
+        except OSManagerError as err:
+            raise HomeAssistantError(str(err)) from err
+        await runtime.coordinator.async_request_refresh()
+
+    async def _handle_cancel_shutdown(call: ServiceCall) -> None:
+        entry = _resolve_entry(hass, call.data)
+        runtime: OSManagerRuntime = entry.runtime_data
+        config = merged_config(entry)
+        use_sudo = bool(config.get(CONF_USE_SUDO, DEFAULT_USE_SUDO))
+        try:
+            command = build_cancel_shutdown_command(use_sudo)
+            await runtime.client.async_run(command, timeout=15)
+        except ValueError as err:
+            raise ServiceValidationError(str(err)) from err
+        except OSManagerError as err:
+            raise HomeAssistantError(str(err)) from err
+        await runtime.coordinator.async_request_refresh()
+
+    async def _handle_connect_wifi(call: ServiceCall) -> None:
+        entry = _resolve_entry(hass, call.data)
+        runtime: OSManagerRuntime = entry.runtime_data
+        config = merged_config(entry)
+        use_sudo = bool(config.get(CONF_USE_SUDO, DEFAULT_USE_SUDO))
+        interface = str(
+            call.data.get(ATTR_INTERFACE) or runtime.coordinator.wifi_interface
+        )
+        try:
+            command, payload = build_connect_wifi_command(
+                str(call.data[ATTR_SSID]),
+                str(call.data.get(ATTR_PASSWORD) or ""),
+                interface,
+                use_sudo,
+            )
+            await runtime.client.async_run(
+                command, timeout=90, input_data=payload
+            )
+        except ValueError as err:
+            raise ServiceValidationError(str(err)) from err
+        except OSManagerError as err:
+            raise HomeAssistantError(str(err)) from err
+        await runtime.coordinator.async_request_refresh()
+
+    async def _handle_connect_bluetooth(call: ServiceCall) -> None:
+        entry = _resolve_entry(hass, call.data)
+        runtime: OSManagerRuntime = entry.runtime_data
+        config = merged_config(entry)
+        use_sudo = bool(config.get(CONF_USE_SUDO, DEFAULT_USE_SUDO))
+        try:
+            command = build_bluetooth_connect_command(
+                str(call.data[ATTR_ADDRESS]), use_sudo
+            )
+            await runtime.client.async_run(command, timeout=90)
+        except ValueError as err:
+            raise ServiceValidationError(str(err)) from err
+        except OSManagerError as err:
+            raise HomeAssistantError(str(err)) from err
+        await runtime.coordinator.async_request_refresh()
+
+    async def _handle_disconnect_bluetooth(call: ServiceCall) -> None:
+        entry = _resolve_entry(hass, call.data)
+        runtime: OSManagerRuntime = entry.runtime_data
+        config = merged_config(entry)
+        use_sudo = bool(config.get(CONF_USE_SUDO, DEFAULT_USE_SUDO))
+        try:
+            command = build_bluetooth_disconnect_command(
+                str(call.data[ATTR_ADDRESS]), use_sudo
+            )
+            await runtime.client.async_run(command, timeout=30)
+        except ValueError as err:
+            raise ServiceValidationError(str(err)) from err
+        except OSManagerError as err:
+            raise HomeAssistantError(str(err)) from err
+        await runtime.coordinator.async_request_refresh()
+
     hass.services.async_register(
         DOMAIN,
         SERVICE_SET_FAN_SPEED,
@@ -347,6 +479,70 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 vol.Optional(ATTR_ENTRY_ID): str,
                 vol.Required(ATTR_SERVICE): str,
                 vol.Required(ATTR_ACTION): vol.In(SERVICE_ACTIONS),
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SHUTDOWN,
+        _handle_shutdown,
+        schema=vol.Schema({vol.Optional(ATTR_ENTRY_ID): str}),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_RESTART,
+        _handle_restart,
+        schema=vol.Schema({vol.Optional(ATTR_ENTRY_ID): str}),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SCHEDULE_SHUTDOWN,
+        _handle_schedule_shutdown,
+        schema=vol.Schema(
+            {
+                vol.Optional(ATTR_ENTRY_ID): str,
+                vol.Required(ATTR_MINUTES): int_minutes,
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_CANCEL_SHUTDOWN,
+        _handle_cancel_shutdown,
+        schema=vol.Schema({vol.Optional(ATTR_ENTRY_ID): str}),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_CONNECT_WIFI,
+        _handle_connect_wifi,
+        schema=vol.Schema(
+            {
+                vol.Optional(ATTR_ENTRY_ID): str,
+                vol.Required(ATTR_SSID): str,
+                vol.Optional(ATTR_PASSWORD, default=""): str,
+                vol.Optional(ATTR_INTERFACE): str,
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_CONNECT_BLUETOOTH,
+        _handle_connect_bluetooth,
+        schema=vol.Schema(
+            {
+                vol.Optional(ATTR_ENTRY_ID): str,
+                vol.Required(ATTR_ADDRESS): str,
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_DISCONNECT_BLUETOOTH,
+        _handle_disconnect_bluetooth,
+        schema=vol.Schema(
+            {
+                vol.Optional(ATTR_ENTRY_ID): str,
+                vol.Required(ATTR_ADDRESS): str,
             }
         ),
     )

@@ -114,14 +114,24 @@ class SSHClient:
         *,
         check: bool = True,
         timeout: float = COMMAND_TIMEOUT,
+        input_data: str | None = None,
     ) -> str:
-        """Run a remote command and return stdout."""
+        """Run a remote command and return stdout.
+
+        When input_data is provided it is sent to the remote command's stdin.
+        """
         last_error: Exception | None = None
         for attempt in range(2):
             try:
                 await self.async_connect()
                 assert self._conn is not None
-                result = await self._conn.run(command, check=False, timeout=timeout)
+                run_kwargs: dict[str, Any] = {
+                    "check": False,
+                    "timeout": timeout,
+                }
+                if input_data is not None:
+                    run_kwargs["input"] = input_data.encode("utf-8")
+                result = await self._conn.run(command, **run_kwargs)
             except (OSManagerAuthError, OSManagerCommandError):
                 raise
             except OSManagerConnectionError as err:

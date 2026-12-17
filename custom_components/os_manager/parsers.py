@@ -33,6 +33,28 @@ class FanInfo:
 
 
 @dataclass(frozen=True)
+class InterfaceInfo:
+    """State of one configured network interface."""
+
+    name: str
+    exists: bool = False
+    admin_up: bool | None = None
+    operstate: str | None = None
+    carrier: bool | None = None
+    addresses: tuple[str, ...] = ()
+    ssid: str | None = None
+
+
+@dataclass(frozen=True)
+class BluetoothInfo:
+    """Availability and power state of the host Bluetooth adapter."""
+
+    available: bool = False
+    powered: bool | None = None
+    adapter: str | None = None
+
+
+@dataclass(frozen=True)
 class ParsedStatus:
     """Parsed host metrics."""
 
@@ -56,6 +78,9 @@ class ParsedStatus:
     services: dict[str, str] = field(default_factory=dict)
     fan: FanInfo = field(default_factory=FanInfo)
     fanctl_state: str | None = None
+    interfaces: dict[str, InterfaceInfo] = field(default_factory=dict)
+    bluetooth: BluetoothInfo = field(default_factory=BluetoothInfo)
+    scheduled_shutdown_epoch: int | None = None
 
     @property
     def temp_c(self) -> float | None:
@@ -109,6 +134,7 @@ def parse_status(output: str) -> ParsedStatus:
     raw: dict[str, str] = {}
     disks: dict[str, DiskInfo] = {}
     services: dict[str, str] = {}
+    interfaces: dict[str, InterfaceInfo] = {}
 
     for line in output.splitlines():
         line = line.rstrip("\r")
@@ -144,6 +170,32 @@ def parse_status(output: str) -> ParsedStatus:
             state = parts[1].strip() if len(parts) > 1 else ""
             services[name] = state or "unknown"
             continue
+        if key == "net_iface":
+            parts = value.split("\t")
+            name = parts[0].strip()
+            if not name:
+                continue
+            if len(parts) > 1 and parts[1].strip() == "missing":
+                interfaces[name] = InterfaceInfo(name=name, exists=False)
+                continue
+            fields = [part.strip() for part in parts]
+            if len(fields) >= 6:
+                addresses = tuple(
+                    addr.strip() for addr in fields[4].split(",") if addr.strip()
+                )
+                carrier = None
+                if fields[3] in ("0", "1"):
+                    carrier = fields[3] == "1"
+                interfaces[name] = InterfaceInfo(
+                    name=name,
+                    exists=True,
+                    admin_up=fields[1] == "1",
+                    operstate=fields[2] or None,
+                    carrier=carrier,
+                    addresses=addresses,
+                    ssid=fields[5] or None,
+                )
+            continue
         raw[key] = value.strip()
 
     mem_total_kb = _to_int(raw.get("mem_total_kb"))
@@ -177,6 +229,20 @@ def parse_status(output: str) -> ParsedStatus:
         rpm=_to_int(raw.get("fan_fan1_input")),
     )
 
+    bt_available = raw.get("bt_available") == "yes"
+    bt_powered_raw = raw.get("bt_powered")
+    bt_powered: bool | None = None
+    if bt_available:
+        if bt_powered_raw == "yes":
+            bt_powered = True
+        elif bt_powered_raw == "no":
+            bt_powered = False
+    bluetooth = BluetoothInfo(
+        available=bt_available,
+        powered=bt_powered,
+        adapter=raw.get("bt_adapter") or None,
+    )
+
     return ParsedStatus(
         hostname=raw.get("hostname") or None,
         os_name=raw.get("os") or None,
@@ -198,6 +264,9 @@ def parse_status(output: str) -> ParsedStatus:
         services=services,
         fan=fan,
         fanctl_state=raw.get("fanctl_state") or None,
+        interfaces=interfaces,
+        bluetooth=bluetooth,
+        scheduled_shutdown_epoch=_to_int(raw.get("scheduled_shutdown_epoch")),
     )
 
 

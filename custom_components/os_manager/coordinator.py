@@ -13,13 +13,17 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .const import (
     CONF_FAN_HWMON,
+    CONF_LAN_INTERFACE,
     CONF_MOUNTS,
     CONF_SCAN_INTERVAL,
     CONF_SERVICES,
+    CONF_WIFI_INTERFACE,
     DEFAULT_FAN_HWMON,
+    DEFAULT_LAN_INTERFACE,
     DEFAULT_MOUNTS,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_SERVICES,
+    DEFAULT_WIFI_INTERFACE,
     DOMAIN,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
@@ -70,13 +74,25 @@ class OSManagerCoordinator(DataUpdateCoordinator[OSManagerData]):
             str(config.get(CONF_FAN_HWMON) or DEFAULT_FAN_HWMON).strip()
             or DEFAULT_FAN_HWMON
         )
+        self.lan_interface = (
+            str(config.get(CONF_LAN_INTERFACE) or DEFAULT_LAN_INTERFACE).strip()
+            or DEFAULT_LAN_INTERFACE
+        )
+        self.wifi_interface = (
+            str(config.get(CONF_WIFI_INTERFACE) or DEFAULT_WIFI_INTERFACE).strip()
+            or DEFAULT_WIFI_INTERFACE
+        )
         self._last_cpu_total: int | None = None
         self._last_cpu_idle: int | None = None
 
     async def _async_update_data(self) -> OSManagerData:
         """Fetch and parse host metrics."""
         command = build_status_command(
-            self.mounts, self.services, self.fan_hwmon_name
+            self.mounts,
+            self.services,
+            self.fan_hwmon_name,
+            self.lan_interface,
+            self.wifi_interface,
         )
         try:
             output = await self.client.async_run(command)

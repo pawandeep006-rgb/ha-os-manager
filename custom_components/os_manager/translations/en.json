@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "OS Manager host",
-        "description": "Connect to a Linux host over SSH. Fan control uses the hwmon pwmfan channel and the same temperature-curve model as openmediavault-fanctl.",
+        "description": "Connect to a Linux host over SSH. Fan control uses the hwmon pwmfan channel and the same temperature-curve model as openmediavault-fanctl. Network and power controls use standard systemd, netplan/NetworkManager and BlueZ tools.",
         "data": {
           "host": "Host",
           "port": "SSH port",
@@ -17,7 +17,9 @@
           "services": "Systemd services to monitor/control (comma-separated)",
           "scan_interval": "Poll interval (seconds)",
           "fan_enabled": "Enable fan control",
-          "fan_hwmon_name": "Fan hwmon device name"
+          "fan_hwmon_name": "Fan hwmon device name",
+          "lan_interface": "LAN network interface",
+          "wifi_interface": "WiFi network interface"
         }
       }
     },
@@ -36,14 +38,16 @@
     "step": {
       "init": {
         "title": "OS Manager options",
-        "description": "Update monitoring and fan settings. Saving reloads the integration.",
+        "description": "Update monitoring, fan, network and power settings. Saving reloads the integration.",
         "data": {
           "use_sudo": "Use sudo -n for privileged commands",
           "mounts": "Mount points to monitor (comma-separated)",
           "services": "Systemd services to monitor/control (comma-separated)",
           "scan_interval": "Poll interval (seconds)",
           "fan_enabled": "Enable fan control",
-          "fan_hwmon_name": "Fan hwmon device name"
+          "fan_hwmon_name": "Fan hwmon device name",
+          "lan_interface": "LAN network interface",
+          "wifi_interface": "WiFi network interface"
         }
       }
     }

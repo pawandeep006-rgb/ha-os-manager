@@ -198,3 +198,112 @@ service_action:
             - start
             - stop
             - restart
+shutdown:
+  name: Shut down host
+  description: Power off the managed host immediately.
+  fields:
+    entry_id:
+      name: Host entry ID
+      description: Optional config entry ID when more than one host is configured.
+      selector:
+        text: {}
+
+restart:
+  name: Restart host
+  description: Reboot the managed host immediately.
+  fields:
+    entry_id:
+      name: Host entry ID
+      description: Optional config entry ID when more than one host is configured.
+      selector:
+        text: {}
+
+schedule_shutdown:
+  name: Schedule shutdown
+  description: Schedule a host shutdown after a delay using a transient systemd timer.
+  fields:
+    entry_id:
+      name: Host entry ID
+      description: Optional config entry ID when more than one host is configured.
+      selector:
+        text: {}
+    minutes:
+      name: Delay
+      description: Delay in minutes before the host powers off (1-10080).
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 10080
+          step: 1
+          unit_of_measurement: min
+          mode: box
+
+cancel_shutdown:
+  name: Cancel scheduled shutdown
+  description: Cancel an active OS Manager scheduled shutdown timer.
+  fields:
+    entry_id:
+      name: Host entry ID
+      description: Optional config entry ID when more than one host is configured.
+      selector:
+        text: {}
+
+connect_wifi:
+  name: Connect WiFi
+  description: Add a WiFi network and activate it on the configured WiFi interface (NetworkManager or netplan).
+  fields:
+    entry_id:
+      name: Host entry ID
+      description: Optional config entry ID when more than one host is configured.
+      selector:
+        text: {}
+    ssid:
+      name: SSID
+      description: WiFi network name.
+      required: true
+      selector:
+        text: {}
+    password:
+      name: Password
+      description: WPA/WPA2 passphrase; leave empty for an open network.
+      selector:
+        text:
+          type: password
+    interface:
+      name: Interface
+      description: Optional WiFi interface override; defaults to the configured WiFi interface.
+      selector:
+        text: {}
+
+connect_bluetooth:
+  name: Connect Bluetooth device
+  description: Scan, pair if needed, trust and connect a Bluetooth device by MAC address.
+  fields:
+    entry_id:
+      name: Host entry ID
+      description: Optional config entry ID when more than one host is configured.
+      selector:
+        text: {}
+    address:
+      name: MAC address
+      description: Bluetooth device MAC address (for example AA:BB:CC:DD:EE:FF).
+      required: true
+      selector:
+        text: {}
+
+disconnect_bluetooth:
+  name: Disconnect Bluetooth device
+  description: Disconnect a Bluetooth device by MAC address.
+  fields:
+    entry_id:
+      name: Host entry ID
+      description: Optional config entry ID when more than one host is configured.
+      selector:
+        text: {}
+    address:
+      name: MAC address
+      description: Bluetooth device MAC address.
+      required: true
+      selector:
+        text: {}

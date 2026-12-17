@@ -6,7 +6,9 @@ It is designed for single-board computers and small Linux servers (for example R
 
 - `/proc` and `/sys/class/thermal` for CPU temperature and load/memory/uptime
 - `/sys/class/hwmon` for PWM fan output and RPM feedback
-- `systemctl` for allowlisted service status/control
+- `systemctl` for allowlisted service status/control, power actions and scheduled shutdown
+- `ip` / `iw` and NetworkManager or netplan for network status and WiFi configuration
+- BlueZ `bluetoothctl` for optional Bluetooth adapter control and device connections
 - SSH with key or password authentication
 
 ## Features
@@ -21,9 +23,12 @@ It is designed for single-board computers and small Linux servers (for example R
 - **Automatic thermal backstop** – moves the kernel's `pwm-fan` active trip points to 95 °C while OS Manager owns the fan, then restores the original trip points and `pwm1_enable` value when stopped/reset.
 - **Safe coexistence with host `fanctl.service`** – if the host's OMV `fanctl.service` is active, OS Manager detects it and defers all PWM writes instead of fighting over `pwm1`.
 - **Service control** – optional switches and an allowlisted `service_action` service to start/stop/restart configured systemd services.
-- **Services** – `set_fan_speed`, `set_fan_auto`, `set_fan_curve`, `set_fan_mode`, `reset_fan`, and `service_action`.
+- **Power control** – immediate host shutdown and restart, plus scheduled shutdown with a delay (backed by a transient systemd timer) and cancellation.
+- **Network control** – LAN and WiFi interface status/IP/SSID sensors, interface enable/disable switches, and a `connect_wifi` service that adds a new WiFi network and activates it on the configured WiFi interface.
+- **Bluetooth control** (capability-gated) – Bluetooth adapter power switch and services to connect (scan/pair/trust) and disconnect a new Bluetooth device. Hosts without BlueZ or a Bluetooth adapter report the feature as unavailable.
+- **Services** – `set_fan_speed`, `set_fan_auto`, `set_fan_curve`, `set_fan_mode`, `reset_fan`, `service_action`, `shutdown`, `restart`, `schedule_shutdown`, `cancel_shutdown`, `connect_wifi`, `connect_bluetooth`, and `disconnect_bluetooth`.
 - **Config + options flow** – connection is validated during setup; monitoring/fan options reload without deleting the entry.
-- **Sidebar panel** – an admin-only **OS Manager** entry in the Home Assistant sidebar with live host metrics, fan controls, curve editor, disk usage, and service actions.
+- **Sidebar panel** – an admin-only **OS Manager** entry in the Home Assistant sidebar with live host metrics, fan controls, curve editor, disk usage, service actions, power controls, network controls and Bluetooth controls.
 - **Diagnostics** – downloadable diagnostics with secrets redacted.
 - **No extra Python dependencies** – only `asyncssh` (already used by Home Assistant integrations).
 
@@ -80,6 +85,8 @@ The integration runs inside the Home Assistant container. A common key-based set
    | Poll interval | Coordinator polling interval in seconds | `30` |
    | Enable fan control | Add the fan, fan-mode and curve entities | on |
    | Fan hwmon device name | `name` file of the fan hwmon device | `pwmfan` |
+   | LAN network interface | Interface name shown for LAN status/enable toggle | `eth0` |
+   | WiFi network interface | Interface name used for WiFi status and `connect_wifi` | `wlan0` |
 
 Setup validates the SSH connection, collects basic host information, and (when fan control is enabled) checks that the configured hwmon device can be found.
 
@@ -102,6 +109,10 @@ Entity names are prefixed with the host device name in Home Assistant.
 - Disk usage for each configured mount (with total/used/free bytes attributes)
 - Service state for each configured service
 - Fan control mode (when fan control is enabled)
+- LAN interface (state = primary IPv4 address, or `disabled`/`missing`/`operstate`; attributes include admin state, carrier and addresses)
+- WiFi interface (same as LAN, plus the connected `ssid` attribute when associated)
+- Bluetooth (diagnostic: `on`, `off`, `unavailable` or `unknown`, with `available`, `powered` and `adapter` attributes)
+- Scheduled shutdown (diagnostic: `none` or the scheduled UTC time, with `active` and `epoch` attributes)
 
 ### Fan entity
 
@@ -124,6 +135,11 @@ Configuration entities for `temp_low`, `temp_high`, `speed_low`, `speed_high`, a
 
 For every service listed in the options, a `switch` entity starts/stops that service using `systemctl` (restart and status are available via services/sensors). The service must be present in the configured allowlist.
 
+### Network and Bluetooth switches
+
+- `switch.<host>_lan_interface` and `switch.<host>_wifi_interface` administratively bring the configured interface up or down with `ip link set`. Disabling an interface can disconnect the host from Home Assistant and SSH, so confirm the action first. When the host connects through the interface being disabled, the down action is delayed by one second so the SSH command can return cleanly.
+- `switch.<host>_bluetooth` powers the host Bluetooth adapter on or off using BlueZ `bluetoothctl`. It is `unavailable` when BlueZ or an adapter is absent.
+
 ## Sidebar panel
 
 With at least one OS Manager host configured, Home Assistant adds an **OS Manager** entry to the sidebar (admin users only). Open it to get:
@@ -133,6 +149,8 @@ With at least one OS Manager host configured, Home Assistant adds an **OS Manage
 - an editable fan curve form with **Save curve** and **Save & enable auto** actions;
 - disk usage bars with used/free/total capacity;
 - allowlisted service rows with **Start**, **Stop** and **Restart** buttons (stop/restart ask for confirmation);
+- a **Power** card with shutdown, restart, scheduled shutdown (delay in minutes) and cancel controls, showing the scheduled shutdown time when active;
+- a **Network & Bluetooth** card with LAN/WiFi status and enable/disable buttons, a form to connect to a new WiFi SSID/password, a Bluetooth power toggle and Bluetooth device connect/disconnect by MAC address;
 - host details including address, OS, kernel, load average and hwmon device.
 
 The panel reads entity states from Home Assistant and uses the `os_manager/panel_data` websocket command to discover loaded hosts and their entities. It refreshes automatically when relevant entity states change and polls bootstrap metadata once a minute. When host `fanctl.service` is active, the panel shows the conflict banner and disables fan writes until the host controller is stopped. If multiple OS Manager hosts are configured, a host picker appears in the panel header.
@@ -212,7 +230,41 @@ service: os_manager.service_action
 data:
   service: docker
   action: restart
+
+# Immediate host power actions (use with care)
+service: os_manager.shutdown
+# service: os_manager.restart
+
+# Schedule a shutdown in 30 minutes using a transient systemd timer
+service: os_manager.schedule_shutdown
+data:
+  minutes: 30
+
+# Cancel a scheduled shutdown
+service: os_manager.cancel_shutdown
+
+# Add and activate a WiFi network on the configured WiFi interface
+service: os_manager.connect_wifi
+data:
+  ssid: MyNetwork
+  password: my-passphrase
+
+# Connect (scan, pair if needed, trust) a Bluetooth device by MAC address
+service: os_manager.connect_bluetooth
+data:
+  address: AA:BB:CC:DD:EE:FF
+
+# Disconnect a Bluetooth device
+service: os_manager.disconnect_bluetooth
+data:
+  address: AA:BB:CC:DD:EE:FF
 ```
+
+Power actions run `systemctl --no-wall --no-block poweroff|reboot`. Scheduled shutdown creates a transient `os-manager-shutdown.timer` unit with `systemd-run --on-active=...`, which triggers `systemctl --no-wall poweroff`; the active timer is reported by the **Scheduled shutdown** sensor and can be cancelled with `cancel_shutdown`.
+
+`connect_wifi` writes a dedicated OS Manager configuration file (`/etc/netplan/90-os-manager-wifi-<iface>.yaml` for netplan or `/etc/NetworkManager/system-connections/os-manager-wifi-<iface>.nmconnection` for NetworkManager) rather than editing existing network files. The WiFi password is sent over SSH stdin and is not placed in the remote command line. Any existing OS Manager WiFi file is backed up under `/var/backups/os-manager/`; if applying or associating fails, the previous file state is restored. The active interface's current addressing configuration is retained because netplan/NetworkManager merge the new access point with existing interface settings.
+
+Bluetooth services require BlueZ (`bluetoothctl`) and a Bluetooth adapter on the host. `connect_bluetooth` scans for the device, pairs it if it is not already paired (just-works pairing; devices requiring a PIN may need manual pairing), marks it trusted, and connects it. On hosts without BlueZ or an adapter (such as a Raspberry Pi 5 with no Bluetooth hardware), the Bluetooth sensor and switch report `unavailable` and the services return an error explaining what is missing.
 
 ## Options
 
@@ -224,6 +276,8 @@ After setup, open the integration entry → **Configure** to change:
 - Poll interval
 - Enable fan control
 - Fan hwmon device name
+- LAN network interface
+- WiFi network interface
 
 Saving options reloads the config entry. The fan controller restores the kernel trip points during reload and re-applies them on startup.
 
@@ -233,8 +287,10 @@ Saving options reloads the config entry. The fan controller restores the kernel 
 - The private key path is read inside the Home Assistant container. Protect it with filesystem permissions.
 - Password authentication stores the password in Home Assistant's `.storage` config entry; prefer key authentication.
 - **`sudo -n`** requires a sudoers policy that does not prompt for a password. Grant only the commands required.
-- Fan and service scripts quote configured values with `shlex.quote`; service actions are restricted to the configured allowlist and `systemctl` actions `start`, `stop`, `restart`.
+- Fan, network, power and Bluetooth scripts quote configured values with `shlex.quote`; interface names and Bluetooth MAC addresses are validated; service actions are restricted to the configured allowlist and `systemctl` actions `start`, `stop`, `restart`.
+- WiFi credentials are transmitted over the existing SSH channel on stdin and written to root-only (`0600`, `root:root`) files on the host. OS Manager never prints the WiFi password in service responses, diagnostics or logs.
 - Diagnostics redact `password` and `key_passphrase`.
+- Power actions (`shutdown`, `restart`, scheduled shutdown), interface toggles, WiFi changes and Bluetooth power/connect actions require appropriate privileges (`sudo -n` plus a sudoers policy granting only the needed commands, or root SSH). Shutdown/restart and taking down the active network interface will interrupt Home Assistant's connection to the host and any services running there.
 
 ## Known limitations
 
@@ -244,6 +300,10 @@ Saving options reloads the config entry. The fan controller restores the kernel 
 - The integration does not install an SSH server or create SSH keys on the host.
 - Only one HDD/USB mount is shown per configured path; if `df` returns multiple lines, the first data line is used per mount.
 - Fan hysteresis state is stored in Home Assistant storage; switching to `auto` resets the hysteresis memory so the first sample applies immediately.
+- Bluetooth features require BlueZ and a Bluetooth adapter. A host without them (including a Raspberry Pi 5 without an added adapter) reports Bluetooth as unavailable and Bluetooth services return an explanatory error; no packages are installed automatically.
+- WiFi configuration supports NetworkManager (`nmcli`) or netplan (`netplan`, used by systemd-networkd/wpa_supplicant). WPA-PSK passphrases (8–63 characters or a 64-character hex PSK) and open networks are supported; enterprise (802.1X) authentication is not.
+- Bluetooth pairing uses just-works/no-input-output pairing; devices that require a PIN or numeric comparison confirmation may need to be paired manually first.
+- Live WiFi switching and Bluetooth connection flows could not be exercised on a host without a Bluetooth adapter, and a live WiFi reconnect would disrupt the host's network; those paths are validated with shell syntax checks and unit tests only.
 
 ## Development
 

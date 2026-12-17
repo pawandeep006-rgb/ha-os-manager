@@ -26,6 +26,13 @@ fan_pwm1=89
 fan_pwm1_enable=1
 fan_fan1_input=987
 fanctl_state=inactive
+net_iface=eth0	1	up	1	192.168.1.44/24\t
+net_iface=wlan0	1	up	1	192.168.1.45/24	TestLan_5G
+net_iface=usb0	missing
+bt_available=no
+bt_powered=unknown
+bt_adapter=
+scheduled_shutdown_epoch=1797495218
 """
 
 
@@ -57,6 +64,39 @@ class ParsersTest(unittest.TestCase):
         self.assertEqual(parsed.fan.rpm, 987)
         self.assertEqual(parsed.fan.pwm_percent, 35)
         self.assertEqual(parsed.fanctl_state, "inactive")
+        eth0 = parsed.interfaces["eth0"]
+        self.assertTrue(eth0.exists)
+        self.assertTrue(eth0.admin_up)
+        self.assertEqual(eth0.operstate, "up")
+        self.assertTrue(eth0.carrier)
+        self.assertEqual(eth0.addresses, ("192.168.1.44/24",))
+        self.assertIsNone(eth0.ssid)
+        wlan0 = parsed.interfaces["wlan0"]
+        self.assertEqual(wlan0.ssid, "TestLan_5G")
+        self.assertEqual(wlan0.addresses, ("192.168.1.45/24",))
+        self.assertFalse(parsed.interfaces["usb0"].exists)
+        self.assertFalse(parsed.bluetooth.available)
+        self.assertIsNone(parsed.bluetooth.powered)
+        self.assertIsNone(parsed.bluetooth.adapter)
+        self.assertEqual(parsed.scheduled_shutdown_epoch, 1797495218)
+
+    def test_parse_bluetooth_available(self) -> None:
+        parsed = parse_status(
+            "\n".join(
+                [
+                    "bt_available=yes",
+                    "bt_powered=yes",
+                    "bt_adapter=AA:BB:CC:DD:EE:FF",
+                    "net_iface=wlan0\t0\tdown\t0\t\t",
+                ]
+            )
+        )
+        self.assertTrue(parsed.bluetooth.available)
+        self.assertTrue(parsed.bluetooth.powered)
+        self.assertEqual(parsed.bluetooth.adapter, "AA:BB:CC:DD:EE:FF")
+        self.assertFalse(parsed.interfaces["wlan0"].admin_up)
+        self.assertFalse(parsed.interfaces["wlan0"].carrier)
+        self.assertEqual(parsed.interfaces["wlan0"].addresses, ())
 
     def test_parse_status_malformed(self) -> None:
         output = "\n".join(

@@ -31,6 +31,8 @@ CONF_SERVICES: Final = "services"
 CONF_SCAN_INTERVAL: Final = "scan_interval"
 CONF_FAN_ENABLED: Final = "fan_enabled"
 CONF_FAN_HWMON: Final = "fan_hwmon_name"
+CONF_LAN_INTERFACE: Final = "lan_interface"
+CONF_WIFI_INTERFACE: Final = "wifi_interface"
 
 DEFAULT_PORT: Final = 22
 DEFAULT_USERNAME: Final = "root"
@@ -43,6 +45,8 @@ DEFAULT_MOUNTS: Final = "/"
 DEFAULT_SERVICES: Final = ""
 DEFAULT_FAN_ENABLED: Final = True
 DEFAULT_FAN_HWMON: Final = "pwmfan"
+DEFAULT_LAN_INTERFACE: Final = "eth0"
+DEFAULT_WIFI_INTERFACE: Final = "wlan0"
 
 # Fan modes and curve defaults (mirrors openmediavault-fanctl)
 FAN_MODE_AUTO: Final = "auto"
@@ -76,6 +80,13 @@ SERVICE_SET_FAN_CURVE: Final = "set_fan_curve"
 SERVICE_SET_FAN_MODE: Final = "set_fan_mode"
 SERVICE_RESET_FAN: Final = "reset_fan"
 SERVICE_SERVICE_ACTION: Final = "service_action"
+SERVICE_SHUTDOWN: Final = "shutdown"
+SERVICE_RESTART: Final = "restart"
+SERVICE_SCHEDULE_SHUTDOWN: Final = "schedule_shutdown"
+SERVICE_CANCEL_SHUTDOWN: Final = "cancel_shutdown"
+SERVICE_CONNECT_WIFI: Final = "connect_wifi"
+SERVICE_CONNECT_BLUETOOTH: Final = "connect_bluetooth"
+SERVICE_DISCONNECT_BLUETOOTH: Final = "disconnect_bluetooth"
 ATTR_ENTRY_ID: Final = "entry_id"
 ATTR_PERCENTAGE: Final = "percentage"
 ATTR_TEMP_LOW: Final = "temp_low"
@@ -86,7 +97,16 @@ ATTR_INTERVAL: Final = "interval"
 ATTR_MODE: Final = "mode"
 ATTR_SERVICE: Final = "service"
 ATTR_ACTION: Final = "action"
+ATTR_MINUTES: Final = "minutes"
+ATTR_SSID: Final = "ssid"
+ATTR_PASSWORD: Final = "password"
+ATTR_INTERFACE: Final = "interface"
+ATTR_ADDRESS: Final = "address"
 SERVICE_ACTIONS: Final = ("start", "stop", "restart")
+SHUTDOWN_TIMER_UNIT: Final = "os-manager-shutdown.timer"
+SHUTDOWN_SERVICE_UNIT: Final = "os-manager-shutdown.service"
+SHUTDOWN_DELAY_MIN: Final = 1
+SHUTDOWN_DELAY_MAX: Final = 10080
 
 # Storage
 STORAGE_VERSION: Final = 1
