@@ -33,6 +33,13 @@ def merged_config(entry: Any) -> dict[str, Any]:
     return {**dict(entry.data), **dict(entry.options)}
 
 
+def unique_id_suffix(entry_id: str, unique_id: str | None) -> str:
+    """Return the entity key part of a unique_id prefixed with the entry id."""
+    raw = unique_id or ""
+    prefix = f"{entry_id}_"
+    return raw[len(prefix) :] if raw.startswith(prefix) else raw
+
+
 def fan_signal(entry_id: str) -> str:
     """Dispatcher signal used when fan settings change."""
     return f"{DOMAIN}_fan_update_{entry_id}"

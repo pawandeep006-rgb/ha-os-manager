@@ -23,6 +23,7 @@ It is designed for single-board computers and small Linux servers (for example R
 - **Service control** – optional switches and an allowlisted `service_action` service to start/stop/restart configured systemd services.
 - **Services** – `set_fan_speed`, `set_fan_auto`, `set_fan_curve`, `set_fan_mode`, `reset_fan`, and `service_action`.
 - **Config + options flow** – connection is validated during setup; monitoring/fan options reload without deleting the entry.
+- **Sidebar panel** – an admin-only **OS Manager** entry in the Home Assistant sidebar with live host metrics, fan controls, curve editor, disk usage, and service actions.
 - **Diagnostics** – downloadable diagnostics with secrets redacted.
 - **No extra Python dependencies** – only `asyncssh` (already used by Home Assistant integrations).
 
@@ -122,6 +123,19 @@ Configuration entities for `temp_low`, `temp_high`, `speed_low`, `speed_high`, a
 ### Service switches (optional)
 
 For every service listed in the options, a `switch` entity starts/stops that service using `systemctl` (restart and status are available via services/sensors). The service must be present in the configured allowlist.
+
+## Sidebar panel
+
+With at least one OS Manager host configured, Home Assistant adds an **OS Manager** entry to the sidebar (admin users only). Open it to get:
+
+- live host summary cards: CPU temperature, CPU usage, load average, memory, swap, uptime, fan RPM and PWM;
+- CPU fan controls: `auto`, `manual` and `kernel` presets plus a manual speed slider;
+- an editable fan curve form with **Save curve** and **Save & enable auto** actions;
+- disk usage bars with used/free/total capacity;
+- allowlisted service rows with **Start**, **Stop** and **Restart** buttons (stop/restart ask for confirmation);
+- host details including address, OS, kernel, load average and hwmon device.
+
+The panel reads entity states from Home Assistant and uses the `os_manager/panel_data` websocket command to discover loaded hosts and their entities. It refreshes automatically when relevant entity states change and polls bootstrap metadata once a minute. When host `fanctl.service` is active, the panel shows the conflict banner and disables fan writes until the host controller is stopped. If multiple OS Manager hosts are configured, a host picker appears in the panel header.
 
 ## Fan control behaviour
 

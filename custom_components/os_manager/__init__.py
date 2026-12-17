@@ -56,6 +56,7 @@ from .const import (
 )
 from .coordinator import OSManagerCoordinator
 from .fan_controller import CONFLICT_MESSAGE, FanController
+from .panel import async_register_frontend_panel, async_unregister_frontend_panel
 from .scripts import build_service_command
 from .ssh_client import OSManagerError, SSHClient, create_ssh_client
 from .util import merged_config, parse_csv_items
@@ -117,6 +118,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if fan is not None:
         await fan.async_start()
 
+    await async_register_frontend_panel(hass)
     _async_register_services(hass)
     return True
 
@@ -132,6 +134,15 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     await runtime.coordinator.async_shutdown()
     await runtime.client.async_close()
+    if unloaded:
+        remaining = [
+            other
+            for other in hass.config_entries.async_entries(DOMAIN)
+            if other.entry_id != entry.entry_id
+            and other.state is ConfigEntryState.LOADED
+        ]
+        if not remaining:
+            async_unregister_frontend_panel(hass)
     return unloaded
 
 
