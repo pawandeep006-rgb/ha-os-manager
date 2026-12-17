@@ -1,0 +1,200 @@
+set_fan_speed:
+  name: Set fan speed
+  description: Switch the CPU fan to manual mode at a fixed PWM percentage.
+  fields:
+    entry_id:
+      name: Host entry ID
+      description: Optional config entry ID when more than one host is configured.
+      selector:
+        text: {}
+    percentage:
+      name: Percentage
+      description: Fan speed from 0 to 100 percent.
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: "%"
+          mode: box
+
+set_fan_auto:
+  name: Enable automatic fan curve
+  description: Switch the CPU fan to automatic temperature-curve mode, optionally updating curve parameters first.
+  fields:
+    entry_id:
+      name: Host entry ID
+      description: Optional config entry ID when more than one host is configured.
+      selector:
+        text: {}
+    temp_low:
+      name: Temperature low
+      description: Temperature at or below which the low fan speed applies.
+      selector:
+        number:
+          min: 0
+          max: 150
+          step: 1
+          unit_of_measurement: "°C"
+          mode: box
+    temp_high:
+      name: Temperature high
+      description: Temperature at or above which the high fan speed applies.
+      selector:
+        number:
+          min: 0
+          max: 150
+          step: 1
+          unit_of_measurement: "°C"
+          mode: box
+    speed_low:
+      name: Speed low
+      description: Fan percentage at or below temp_low.
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: "%"
+          mode: box
+    speed_high:
+      name: Speed high
+      description: Fan percentage at or above temp_high.
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: "%"
+          mode: box
+    interval:
+      name: Interval
+      description: Fan control loop interval in seconds.
+      selector:
+        number:
+          min: 1
+          max: 3600
+          step: 1
+          unit_of_measurement: s
+          mode: box
+
+set_fan_curve:
+  name: Set fan curve
+  description: Update the automatic fan temperature curve parameters.
+  fields:
+    entry_id:
+      name: Host entry ID
+      description: Optional config entry ID when more than one host is configured.
+      selector:
+        text: {}
+    temp_low:
+      name: Temperature low
+      description: Temperature at or below which the low fan speed applies.
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 150
+          step: 1
+          unit_of_measurement: "°C"
+          mode: box
+    temp_high:
+      name: Temperature high
+      description: Temperature at or above which the high fan speed applies.
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 150
+          step: 1
+          unit_of_measurement: "°C"
+          mode: box
+    speed_low:
+      name: Speed low
+      description: Fan percentage at or below temp_low.
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: "%"
+          mode: box
+    speed_high:
+      name: Speed high
+      description: Fan percentage at or above temp_high.
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: "%"
+          mode: box
+    interval:
+      name: Interval
+      description: Fan control loop interval in seconds.
+      selector:
+        number:
+          min: 1
+          max: 3600
+          step: 1
+          unit_of_measurement: s
+          mode: box
+
+set_fan_mode:
+  name: Set fan mode
+  description: Select automatic curve, manual fixed speed or kernel/firmware control.
+  fields:
+    entry_id:
+      name: Host entry ID
+      description: Optional config entry ID when more than one host is configured.
+      selector:
+        text: {}
+    mode:
+      name: Mode
+      description: auto runs the temperature curve, manual uses a fixed speed, kernel releases the fan back to the host.
+      required: true
+      selector:
+        select:
+          options:
+            - auto
+            - manual
+            - kernel
+
+reset_fan:
+  name: Reset fan control
+  description: Restore original kernel thermal trip points and reset OS Manager fan settings to defaults.
+  fields:
+    entry_id:
+      name: Host entry ID
+      description: Optional config entry ID when more than one host is configured.
+      selector:
+        text: {}
+
+service_action:
+  name: Service action
+  description: Start, stop or restart an allowlisted systemd service.
+  fields:
+    entry_id:
+      name: Host entry ID
+      description: Optional config entry ID when more than one host is configured.
+      selector:
+        text: {}
+    service:
+      name: Service
+      description: Systemd service name from the configured services allowlist.
+      required: true
+      selector:
+        text: {}
+    action:
+      name: Action
+      description: Action to run with systemctl.
+      required: true
+      selector:
+        select:
+          options:
+            - start
+            - stop
+            - restart

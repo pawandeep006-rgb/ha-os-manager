@@ -1,0 +1,51 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "OS Manager host",
+        "description": "Connect to a Linux host over SSH. Fan control uses the hwmon pwmfan channel and the same temperature-curve model as openmediavault-fanctl.",
+        "data": {
+          "host": "Host",
+          "port": "SSH port",
+          "username": "Username",
+          "auth_method": "Authentication method",
+          "key_path": "SSH private key path",
+          "key_passphrase": "SSH key passphrase (optional)",
+          "password": "SSH password",
+          "use_sudo": "Use sudo -n for privileged commands",
+          "mounts": "Mount points to monitor (comma-separated)",
+          "services": "Systemd services to monitor/control (comma-separated)",
+          "scan_interval": "Poll interval (seconds)",
+          "fan_enabled": "Enable fan control",
+          "fan_hwmon_name": "Fan hwmon device name"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not connect to the host over SSH.",
+      "invalid_auth": "SSH authentication failed. Check the username, key or password.",
+      "command_failed": "The remote command failed or returned unusable output.",
+      "fan_not_found": "The configured fan hwmon device (or pwm1) was not found on the host.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This host and port are already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "OS Manager options",
+        "description": "Update monitoring and fan settings. Saving reloads the integration.",
+        "data": {
+          "use_sudo": "Use sudo -n for privileged commands",
+          "mounts": "Mount points to monitor (comma-separated)",
+          "services": "Systemd services to monitor/control (comma-separated)",
+          "scan_interval": "Poll interval (seconds)",
+          "fan_enabled": "Enable fan control",
+          "fan_hwmon_name": "Fan hwmon device name"
+        }
+      }
+    }
+  }
+}
